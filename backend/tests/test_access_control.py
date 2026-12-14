@@ -358,6 +358,77 @@ class AccessControlTests(unittest.IsolatedAsyncioTestCase):
         status_code, _ = await self.request_as(20, "/relatorios/aluno/101")
         self.assertEqual(status_code, 200)
 
+    async def test_staff_can_update_responsavel_within_school_only(self):
+        status_code, body = await self.request_as(
+            21,
+            "/responsaveis/1",
+            "PUT",
+            {
+                "nome": "Responsavel Atualizado",
+                "parentesco": "Avó",
+                "telefone_principal": "555-0199",
+                "telefone_secundario": None,
+                "email": "atualizado@example.test",
+                "autorizado_buscar": False,
+            },
+        )
+        self.assertEqual(status_code, 200)
+        self.assertEqual(json.loads(body)["nome"], "Responsavel Atualizado")
+
+        with self.Session() as db:
+            db.add(Responsavel(
+                id=2, escola_id=2, nome="Responsavel Escola B", parentesco="Pai",
+                telefone_principal="555-0202", autorizado_buscar=True,
+            ))
+            db.commit()
+
+        status_code, _ = await self.request_as(
+            21,
+            "/responsaveis/2",
+            "PUT",
+            {
+                "nome": "Alteração Indevida",
+                "parentesco": "Pai",
+                "telefone_principal": "555-0000",
+                "autorizado_buscar": True,
+            },
+        )
+        self.assertEqual(status_code, 404)
+
+    async def test_responsavel_delete_preserves_occurrence_history(self):
+        with self.Session() as db:
+            occurrence = db.get(Ocorrencia, 1)
+            occurrence.responsavel_buscou_id = 1
+            db.add(Responsavel(
+                id=2, escola_id=1, nome="Responsavel sem histórico", parentesco="Pai",
+                telefone_principal="555-0102", autorizado_buscar=True,
+            ))
+            db.commit()
+            aluno = db.get(Aluno, 101)
+            responsavel_sem_historico = db.get(Responsavel, 2)
+            aluno.responsaveis.append(responsavel_sem_historico)
+            db.commit()
+
+        status_code, _ = await self.request_as(21, "/responsaveis/1", "DELETE")
+        self.assertEqual(status_code, 409)
+
+        status_code, body = await self.request_as(21, "/responsaveis/2", "DELETE")
+        self.assertEqual(status_code, 200)
+        self.assertIn(b"exclu", body.lower())
+
+        with self.Session() as db:
+            self.assertIsNotNone(db.get(Responsavel, 1))
+            self.assertIsNone(db.get(Responsavel, 2))
+            self.assertEqual(
+                db.query(aluno_responsavel)
+                .filter_by(aluno_id=101, responsavel_id=2)
+                .count(),
+                0,
+            )
+
+        status_code, _ = await self.request_as(10, "/responsaveis/1", "DELETE")
+        self.assertEqual(status_code, 403)
+
     async def test_teacher_gets_only_aggregated_assigned_class_reports(self):
         status_code, body = await self.request_as(10, "/dashboard/resumo")
         self.assertEqual(status_code, 200)
