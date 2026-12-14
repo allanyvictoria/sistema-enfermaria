@@ -33,7 +33,7 @@ async function renderRelatorios() {
           <label for="r-diario-data">Data</label>
           <input type="date" id="r-diario-data" value="${hoje_isoDate()}" />
         </div>
-        <button class="btn btn-primary" style="width:100%;" id="btn-r-diario">${Icon.download}<span>Baixar PDF</span></button>
+        <button class="btn btn-primary btn-pdf" id="btn-r-diario">${Icon.download}<span>Baixar PDF</span></button>
       </div>
       `}
 
@@ -45,7 +45,7 @@ async function renderRelatorios() {
           <label for="r-semanal-data">Início da semana</label>
           <input type="date" id="r-semanal-data" />
         </div>
-        <button class="btn btn-primary" style="width:100%;" id="btn-r-semanal">${Icon.download}<span>Baixar PDF</span></button>
+        <button class="btn btn-primary btn-pdf" id="btn-r-semanal">${Icon.download}<span>Baixar PDF</span></button>
       </div>
 
       <div class="report-card">
@@ -65,7 +65,7 @@ async function renderRelatorios() {
             <input type="number" id="r-mensal-ano" value="${hoje.getFullYear()}" min="2000" max="2100" />
           </div>
         </div>
-        <button class="btn btn-primary" style="width:100%;" id="btn-r-mensal">${Icon.download}<span>Baixar PDF</span></button>
+        <button class="btn btn-primary btn-pdf" id="btn-r-mensal">${Icon.download}<span>Baixar PDF</span></button>
       </div>
 
       ${professora ? "" : `
@@ -77,7 +77,7 @@ async function renderRelatorios() {
           <label for="r-aluno-id">Aluno</label>
           <select id="r-aluno-id"><option value="">Selecione...</option>${alunos.map(a => `<option value="${a.id}">${escapeHtml(a.nome)}</option>`).join("")}</select>
         </div>
-        <button class="btn btn-primary" style="width:100%;" id="btn-r-aluno">${Icon.download}<span>Baixar PDF</span></button>
+        <button class="btn btn-primary btn-pdf" id="btn-r-aluno">${Icon.download}<span>Baixar PDF</span></button>
       </div>
       `}
     </div>

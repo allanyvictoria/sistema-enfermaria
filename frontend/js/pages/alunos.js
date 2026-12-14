@@ -173,7 +173,7 @@ async function renderAlunos() {
           }
 
           <div class="modal-actions" style="justify-content:space-between;">
-            <button class="btn btn-outline btn-sm" id="btn-baixar-historico" type="button">${Icon.download}<span>Baixar PDF</span></button>
+            <button class="btn btn-outline btn-pdf" id="btn-baixar-historico" type="button">${Icon.download}<span>Baixar PDF</span></button>
             <div style="display:flex;gap:8px;">
               ${podeGerenciar ? `<button class="btn btn-soft btn-sm" id="btn-editar-aluno" type="button">${Icon.edit}<span>Editar</span></button>` : ""}
               ${podeExcluir ? `<button class="btn btn-danger btn-sm" id="btn-desativar-aluno" type="button">${Icon.trash}<span>Desativar</span></button>` : ""}
