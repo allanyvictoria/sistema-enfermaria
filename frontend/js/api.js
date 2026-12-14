@@ -119,6 +119,8 @@ const Api = {
     listar: () => apiRequest("/responsaveis/"),
     buscar: (id) => apiRequest(`/responsaveis/${id}`),
     criar: (dados) => apiRequest("/responsaveis/", { method: "POST", body: dados }),
+    atualizar: (id, dados) => apiRequest(`/responsaveis/${id}`, { method: "PUT", body: dados }),
+    excluir: (id) => apiRequest(`/responsaveis/${id}`, { method: "DELETE" }),
     vincular: (id, alunoId) => apiRequest(`/responsaveis/${id}/vincular/${alunoId}`, { method: "POST" }),
     desvincular: (id, alunoId) => apiRequest(`/responsaveis/${id}/vincular/${alunoId}`, { method: "DELETE" })
   },

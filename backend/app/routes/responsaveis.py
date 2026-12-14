@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.database import SessionLocal
 from app.dependencies.auth import admin_ou_enfermagem, qualquer_usuario, get_escola_id_atual
 from app.models.aluno import Aluno
+from app.models.ocorrencia import Ocorrencia
 from app.models.responsavel import Responsavel
 from app.schemas.responsavel import (
     ResponsavelCreate,
@@ -81,6 +82,61 @@ def criar_responsavel(
     db.refresh(responsavel)
 
     return responsavel
+
+
+@router.put("/{responsavel_id}", response_model=ResponsavelResponse)
+def atualizar_responsavel(
+    responsavel_id: int,
+    dados: ResponsavelCreate,
+    db: Session = Depends(get_db),
+    escola_id: int = Depends(get_escola_id_atual),
+):
+    responsavel = db.query(Responsavel).filter(
+        Responsavel.id == responsavel_id,
+        Responsavel.escola_id == escola_id,
+    ).first()
+
+    if not responsavel:
+        raise HTTPException(status_code=404, detail="Responsável não encontrado")
+
+    for campo, valor in dados.model_dump().items():
+        setattr(responsavel, campo, valor)
+
+    db.commit()
+    db.refresh(responsavel)
+    return responsavel
+
+
+@router.delete("/{responsavel_id}")
+def excluir_responsavel(
+    responsavel_id: int,
+    db: Session = Depends(get_db),
+    escola_id: int = Depends(get_escola_id_atual),
+):
+    responsavel = db.query(Responsavel).filter(
+        Responsavel.id == responsavel_id,
+        Responsavel.escola_id == escola_id,
+    ).first()
+
+    if not responsavel:
+        raise HTTPException(status_code=404, detail="Responsável não encontrado")
+
+    possui_historico = db.query(Ocorrencia.id).filter(
+        Ocorrencia.responsavel_buscou_id == responsavel_id
+    ).first()
+    if possui_historico:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Este responsável está registrado em um histórico de atendimento "
+                "e não pode ser excluído."
+            ),
+        )
+
+    responsavel.alunos.clear()
+    db.delete(responsavel)
+    db.commit()
+    return {"mensagem": "Responsável excluído com sucesso"}
 
 
 # ==========================================

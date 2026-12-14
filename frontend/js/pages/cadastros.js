@@ -70,8 +70,9 @@ const CADASTRO_CONFIG = {
     singular: "Responsável",
     subtitulo: "Pessoas autorizadas a buscar os alunos.",
     get api() { return Api.responsaveis; },
-    podeEditar: false,
+    podeEditar: true,
     podeDesativar: false,
+    podeExcluir: true,
     gerenciaVinculos: true,
     colunas: [
       { label: "Nome", campo: "nome" },
@@ -184,6 +185,7 @@ async function carregarLista(cfg) {
                   <div class="row-actions">
                     ${cfg.gerenciaVinculos ? `<button class="btn btn-soft btn-sm btn-icon gerenciar-vinculos" data-id="${item.id}" title="Gerenciar crianças vinculadas">${Icon.link}</button>` : ""}
                     ${cfg.podeEditar ? `<button class="btn btn-soft btn-sm btn-icon editar-item" data-id="${item.id}" title="Editar">${Icon.edit}</button>` : ""}
+                    ${cfg.podeExcluir ? `<button class="btn btn-danger btn-sm btn-icon excluir-item" data-id="${item.id}" title="Excluir">${Icon.trash}</button>` : ""}
                     ${cfg.podeDesativar && item[cfg.campoAtivo] ? `<button class="btn btn-danger btn-sm btn-icon desativar-item" data-id="${item.id}" title="Desativar">${Icon.trash}</button>` : ""}
                   </div>
                 </td>` : ""}
@@ -213,6 +215,27 @@ async function carregarLista(cfg) {
             try {
               await cfg.api.desativar(Number(btn.dataset.id));
               showToast("Registro desativado.", "success");
+              carregarLista(cfg);
+            } catch (err) {
+              showToast(err.message, "error");
+            }
+          }
+        });
+      });
+    });
+  }
+  if (cfg.podeExcluir) {
+    wrap.querySelectorAll(".excluir-item").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const item = lista.find(i => i.id === Number(btn.dataset.id));
+        confirmarAcao({
+          titulo: "Excluir responsável",
+          mensagem: `Tem certeza que deseja excluir ${item.nome}? As crianças vinculadas serão desvinculadas. Responsáveis presentes no histórico de atendimentos não podem ser excluídos.`,
+          corLabel: "Excluir",
+          onConfirm: async () => {
+            try {
+              await cfg.api.excluir(item.id);
+              showToast("Responsável excluído.", "success");
               carregarLista(cfg);
             } catch (err) {
               showToast(err.message, "error");
