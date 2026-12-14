@@ -1,3 +1,4 @@
+from getpass import getpass
 import sys
 
 from app.database import SessionLocal
@@ -8,9 +9,6 @@ from app.auth.security import gerar_hash_senha
 
 db = SessionLocal()
 
-login = "admin"
-senha = "admin123"
-
 try:
     escolas = db.query(Escola).order_by(Escola.id).all()
 
@@ -19,8 +17,6 @@ try:
               "(banco/migracao_multi_escola.sql) antes de criar usuários.")
         sys.exit(1)
 
-    # escola_id pode vir como argumento (python criar_admin.py 2),
-    # senão pergunta interativamente, senão cai pra única escola existente.
     escola_id = None
 
     if len(sys.argv) > 1:
@@ -37,6 +33,12 @@ try:
 
     if not any(e.id == escola_id for e in escolas):
         print(f"Escola com id {escola_id} não encontrada.")
+        sys.exit(1)
+
+    login = input("Login do administrador: ").strip()
+    senha = getpass("Senha do administrador: ")
+    if not login or not senha:
+        print("Login e senha são obrigatórios.")
         sys.exit(1)
 
     usuario = (
@@ -67,7 +69,6 @@ try:
 
     print("Escola:", escola_id)
     print("Login:", login)
-    print("Senha:", senha)
 except Exception as e:
     db.rollback()
     print(f"Erro ao criar administrador: {e}")
