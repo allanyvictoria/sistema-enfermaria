@@ -2,14 +2,15 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
-from app.dependencies.auth import get_escola_id_atual
+from app.dependencies.auth import admin_ou_enfermagem, get_escola_id_atual
 from app.models.sala import Sala
 from app.schemas.sala import SalaCreate, SalaResponse
 
 
 router = APIRouter(
     prefix="/salas",
-    tags=["Salas"]
+    tags=["Salas"],
+    dependencies=[Depends(admin_ou_enfermagem)],
 )
 
 

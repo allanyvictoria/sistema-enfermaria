@@ -9,10 +9,17 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.database import SessionLocal
-from app.dependencies.auth import qualquer_usuario, get_escola_id_atual
+from app.dependencies.auth import (
+    admin_ou_enfermagem,
+    qualquer_usuario,
+    get_escola_id_atual,
+    get_professora_id_atual,
+    alunos_atribuidos_a_professora,
+)
 from app.models.ocorrencia import Ocorrencia
 from app.models.aluno import Aluno
 from app.models.tipo_ocorrencia import TipoOcorrencia
+from app.models.usuario import Usuario
 
 router = APIRouter(
     prefix="/relatorios",
@@ -67,7 +74,7 @@ def obter_estilos():
 # ==========================================
 # 1. RELATÓRIO DIÁRIO
 # ==========================================
-@router.get("/diario")
+@router.get("/diario", dependencies=[Depends(admin_ou_enfermagem)])
 def relatorio_diario(
     data: date | None = None,
     db: Session = Depends(get_db),
@@ -144,6 +151,7 @@ def relatorio_semanal(
     data_inicio: date | None = None,
     db: Session = Depends(get_db),
     escola_id: int = Depends(get_escola_id_atual),
+    professora_id: int | None = Depends(get_professora_id_atual),
 ):
     inicio = data_inicio or (date.today() - timedelta(days=6))
     fim = inicio + timedelta(days=6)
@@ -159,21 +167,28 @@ def relatorio_semanal(
             Ocorrencia.data_hora <= dt_fim,
         )
     )
+    if professora_id is not None:
+        base = base.filter(
+            alunos_atribuidos_a_professora(professora_id, escola_id)
+        )
 
     total_atendimentos = base.with_entities(func.count(Ocorrencia.id)).scalar() or 0
     total_criancas = base.with_entities(func.count(func.distinct(Ocorrencia.aluno_id))).scalar() or 0
 
-    por_tipo = (
-        db.query(TipoOcorrencia.nome, func.count(Ocorrencia.id))
-        .join(Ocorrencia, Ocorrencia.tipo_ocorrencia_id == TipoOcorrencia.id)
-        .join(Aluno, Ocorrencia.aluno_id == Aluno.id)
-        .filter(
-            Aluno.escola_id == escola_id,
-            Ocorrencia.data_hora >= dt_inicio,
-            Ocorrencia.data_hora <= dt_fim,
+    if professora_id is None:
+        por_tipo = (
+            db.query(TipoOcorrencia.nome, func.count(Ocorrencia.id))
+            .join(Ocorrencia, Ocorrencia.tipo_ocorrencia_id == TipoOcorrencia.id)
+            .join(Aluno, Ocorrencia.aluno_id == Aluno.id)
+            .filter(
+                Aluno.escola_id == escola_id,
+                Ocorrencia.data_hora >= dt_inicio,
+                Ocorrencia.data_hora <= dt_fim,
+            )
+            .group_by(TipoOcorrencia.nome).all()
         )
-        .group_by(TipoOcorrencia.nome).all()
-    )
+    else:
+        por_tipo = []
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36)
@@ -185,13 +200,14 @@ def relatorio_semanal(
         Paragraph("<b>Indicadores Gerais</b>", secao_style),
         Paragraph(f"• Total de Atendimentos: <b>{total_atendimentos}</b><br/>• Crianças Atendidas: <b>{total_criancas}</b>", styles['Normal']),
         Spacer(1, 10),
-        Paragraph("<b>Ocorrências por Tipo</b>", secao_style)
     ]
 
-    tabela_tipo_dados = [["Tipo de Ocorrência", "Quantidade"]] + [[Paragraph(t, texto_celula), str(q)] for t, q in por_tipo]
-    tabela_tipo = Table(tabela_tipo_dados, colWidths=[350, 170])
-    tabela_tipo.setStyle(TableStyle([('BACKGROUND', (0,0), (-1,0), colors.HexColor('#F1F5F9')), ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E2E8F0'))]))
-    elementos.append(tabela_tipo)
+    if por_tipo:
+        elementos.append(Paragraph("<b>Ocorrências por Tipo</b>", secao_style))
+        tabela_tipo_dados = [["Tipo de Ocorrência", "Quantidade"]] + [[Paragraph(t, texto_celula), str(q)] for t, q in por_tipo]
+        tabela_tipo = Table(tabela_tipo_dados, colWidths=[350, 170])
+        tabela_tipo.setStyle(TableStyle([('BACKGROUND', (0,0), (-1,0), colors.HexColor('#F1F5F9')), ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E2E8F0'))]))
+        elementos.append(tabela_tipo)
 
     doc.build(elementos)
     buffer.seek(0)
@@ -207,6 +223,7 @@ def relatorio_mensal(
     ano: int | None = None,
     db: Session = Depends(get_db),
     escola_id: int = Depends(get_escola_id_atual),
+    professora_id: int | None = Depends(get_professora_id_atual),
 ):
     hoje = date.today()
     m = mes or hoje.month
@@ -221,21 +238,28 @@ def relatorio_mensal(
             extract('year', Ocorrencia.data_hora) == a,
         )
     )
+    if professora_id is not None:
+        base = base.filter(
+            alunos_atribuidos_a_professora(professora_id, escola_id)
+        )
 
     total_atendimentos = base.with_entities(func.count(Ocorrencia.id)).scalar() or 0
     total_criancas = base.with_entities(func.count(func.distinct(Ocorrencia.aluno_id))).scalar() or 0
 
-    por_tipo = (
-        db.query(TipoOcorrencia.nome, func.count(Ocorrencia.id))
-        .join(Ocorrencia, Ocorrencia.tipo_ocorrencia_id == TipoOcorrencia.id)
-        .join(Aluno, Ocorrencia.aluno_id == Aluno.id)
-        .filter(
-            Aluno.escola_id == escola_id,
-            extract('month', Ocorrencia.data_hora) == m,
-            extract('year', Ocorrencia.data_hora) == a,
+    if professora_id is None:
+        por_tipo = (
+            db.query(TipoOcorrencia.nome, func.count(Ocorrencia.id))
+            .join(Ocorrencia, Ocorrencia.tipo_ocorrencia_id == TipoOcorrencia.id)
+            .join(Aluno, Ocorrencia.aluno_id == Aluno.id)
+            .filter(
+                Aluno.escola_id == escola_id,
+                extract('month', Ocorrencia.data_hora) == m,
+                extract('year', Ocorrencia.data_hora) == a,
+            )
+            .group_by(TipoOcorrencia.nome).order_by(func.count(Ocorrencia.id).desc()).all()
         )
-        .group_by(TipoOcorrencia.nome).order_by(func.count(Ocorrencia.id).desc()).all()
-    )
+    else:
+        por_tipo = []
 
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=36, leftMargin=36, topMargin=36, bottomMargin=36)
@@ -247,13 +271,14 @@ def relatorio_mensal(
         Paragraph("<b>Consolidado do Mês</b>", secao_style),
         Paragraph(f"• Total de Atendimentos Registrados: <b>{total_atendimentos}</b><br/>• Total de Alunos Distintos Atendidos: <b>{total_criancas}</b>", styles['Normal']),
         Spacer(1, 10),
-        Paragraph("<b>Rank de Ocorrências por Tipo</b>", secao_style)
     ]
 
-    dados_tabela = [["Tipo de Ocorrência", "Total no Mês"]] + [[Paragraph(t, texto_celula), str(q)] for t, q in por_tipo]
-    tabela = Table(dados_tabela, colWidths=[350, 170])
-    tabela.setStyle(TableStyle([('BACKGROUND', (0,0), (-1,0), colors.HexColor('#F1F5F9')), ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E2E8F0'))]))
-    elementos.append(tabela)
+    if por_tipo:
+        elementos.append(Paragraph("<b>Rank de Ocorrências por Tipo</b>", secao_style))
+        dados_tabela = [["Tipo de Ocorrência", "Total no Mês"]] + [[Paragraph(t, texto_celula), str(q)] for t, q in por_tipo]
+        tabela = Table(dados_tabela, colWidths=[350, 170])
+        tabela.setStyle(TableStyle([('BACKGROUND', (0,0), (-1,0), colors.HexColor('#F1F5F9')), ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#E2E8F0'))]))
+        elementos.append(tabela)
 
     doc.build(elementos)
     buffer.seek(0)
@@ -263,7 +288,10 @@ def relatorio_mensal(
 # ==========================================
 # 4. HISTÓRICO INDIVIDUAL (PDF DO ALUNO)
 # ==========================================
-@router.get("/aluno/{aluno_id}")
+@router.get(
+    "/aluno/{aluno_id}",
+    dependencies=[Depends(admin_ou_enfermagem)],
+)
 def relatorio_historico_aluno(
     aluno_id: int,
     db: Session = Depends(get_db),

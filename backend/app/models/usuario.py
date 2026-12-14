@@ -21,6 +21,12 @@ class Usuario(Base):
         nullable=False
     )
 
+    professora_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("professora.id", ondelete="SET NULL"),
+        nullable=True
+    )
+
     nome: Mapped[str] = mapped_column(
         String(150),
         nullable=False

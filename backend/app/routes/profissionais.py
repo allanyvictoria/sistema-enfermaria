@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
-from app.dependencies.auth import get_escola_id_atual
+from app.dependencies.auth import admin_ou_enfermagem, get_escola_id_atual
 from app.models.profissional_enfermagem import ProfissionalEnfermagem
 from app.schemas.profissional_enfermagem import (
     ProfissionalEnfermagemCreate,
@@ -12,7 +12,8 @@ from app.schemas.profissional_enfermagem import (
 
 router = APIRouter(
     prefix="/profissionais",
-    tags=["Profissionais de Enfermagem"]
+    tags=["Profissionais de Enfermagem"],
+    dependencies=[Depends(admin_ou_enfermagem)],
 )
 
 

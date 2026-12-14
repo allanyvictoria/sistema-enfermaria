@@ -67,6 +67,11 @@ class Aluno(Base):
         nullable=True
     )
 
+    cuidados_essenciais: Mapped[Optional[str]] = mapped_column(
+        Text,
+        nullable=True
+    )
+
     ativo: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,

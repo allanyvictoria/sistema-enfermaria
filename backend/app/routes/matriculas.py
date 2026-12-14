@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from datetime import date
 
 from app.database import SessionLocal
-from app.dependencies.auth import get_escola_id_atual
+from app.dependencies.auth import admin_ou_enfermagem, get_escola_id_atual
 from app.models.matricula import Matricula
 from app.models.aluno import Aluno
 from app.models.turma import Turma
@@ -13,7 +13,8 @@ from app.schemas.matricula import MatriculaCreate, MatriculaResponse
 
 router = APIRouter(
     prefix="/matriculas",
-    tags=["Matriculas"]
+    tags=["Matriculas"],
+    dependencies=[Depends(admin_ou_enfermagem)],
 )
 
 

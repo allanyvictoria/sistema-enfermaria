@@ -113,6 +113,14 @@ async function carregarListaUsuarios() {
 
 async function abrirFormUsuario(usuario = null) {
   const editando = !!usuario;
+  let professoras = [];
+  try {
+    professoras = await Api.professoras.listar();
+  } catch (err) {
+    showToast("Não foi possível carregar os cadastros de professoras: " + err.message, "error");
+    return;
+  }
+  const professorasAtivas = professoras.filter(p => p.ativa);
 
   abrirModal({
     titulo: editando ? "Editar usuário" : "Novo usuário",
@@ -136,6 +144,18 @@ async function abrirFormUsuario(usuario = null) {
             `).join("")}
           </select>
         </div>
+        <div class="field" id="u-professora-wrap" ${usuario?.tipo_acesso === "PROFESSORA" ? "" : "style=\"display:none;\""}>
+          <label for="u-professora">Cadastro de professora responsável por esta conta</label>
+          <select id="u-professora">
+            <option value="">Selecione...</option>
+            ${professorasAtivas.map(p => `
+              <option value="${p.id}" ${usuario?.professora_id === p.id ? "selected" : ""}>${escapeHtml(p.nome)}</option>
+            `).join("")}
+          </select>
+          <p class="small-muted">${professorasAtivas.length
+            ? "A professora terá acesso somente aos alunos das turmas vinculadas a este cadastro."
+            : "Cadastre uma professora ativa antes de criar este usuário."}</p>
+        </div>
         <div class="field">
           <label for="u-senha">${editando ? "Nova senha (deixe em branco para manter a atual)" : "Senha"}</label>
           <input type="password" id="u-senha" ${editando ? "" : "required"} minlength="4"
@@ -154,6 +174,18 @@ async function abrirFormUsuario(usuario = null) {
       </form>
     `,
     onMount: (overlay) => {
+      const tipoAcesso = overlay.querySelector("#u-tipo");
+      const professoraWrap = overlay.querySelector("#u-professora-wrap");
+      const professoraSelect = overlay.querySelector("#u-professora");
+
+      const atualizarCampoProfessora = () => {
+        const ehProfessora = tipoAcesso.value === "PROFESSORA";
+        professoraWrap.style.display = ehProfessora ? "" : "none";
+        professoraSelect.required = ehProfessora;
+      };
+      tipoAcesso.addEventListener("change", atualizarCampoProfessora);
+      atualizarCampoProfessora();
+
       overlay.querySelector("#cancelar-usuario").addEventListener("click", fecharModal);
 
       overlay.querySelector("#form-usuario").addEventListener("submit", async (e) => {
@@ -163,17 +195,20 @@ async function abrirFormUsuario(usuario = null) {
 
         const nome = overlay.querySelector("#u-nome").value.trim();
         const login = overlay.querySelector("#u-login").value.trim();
-        const tipo_acesso = overlay.querySelector("#u-tipo").value;
+        const tipo_acesso = tipoAcesso.value;
         const senha = overlay.querySelector("#u-senha").value;
+        const professora_id = tipo_acesso === "PROFESSORA"
+          ? Number(professoraSelect.value) || null
+          : null;
 
         try {
           if (editando) {
             const ativo = overlay.querySelector("#u-ativo").checked;
-            const dados = { nome, tipo_acesso, ativo };
+            const dados = { nome, tipo_acesso, ativo, professora_id };
             if (senha) dados.senha = senha;
             await Api.usuarios.atualizar(usuario.id, dados);
           } else {
-            await Api.usuarios.criar({ nome, login, tipo_acesso, senha });
+            await Api.usuarios.criar({ nome, login, tipo_acesso, senha, professora_id });
           }
 
           showToast("Usuário salvo com sucesso.", "success");

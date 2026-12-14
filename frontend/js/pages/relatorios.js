@@ -3,15 +3,20 @@
 // =========================================================
 
 async function renderRelatorios() {
+  const professora = AuthStore.temPerfil("PROFESSORA");
   const content = renderAppShell({
     titulo: "Relatórios",
-    subtitulo: "Gere documentos em PDF para acompanhamento e prontuário."
+    subtitulo: professora
+      ? "Indicadores agregados das suas turmas, sem dados individuais ou clínicos."
+      : "Gere documentos em PDF para acompanhamento e prontuário."
   });
 
   let alunos = [];
-  try {
-    alunos = await Api.alunos.listar();
-  } catch {}
+  if (!professora) {
+    try {
+      alunos = await Api.alunos.listar();
+    } catch {}
+  }
 
   if (!document.body.contains(content)) return;
 
@@ -19,6 +24,7 @@ async function renderRelatorios() {
 
   content.innerHTML = `
     <div class="report-grid">
+      ${professora ? "" : `
       <div class="report-card">
         <div class="r-icon">${Icon.calendar}</div>
         <h4>Relatório diário</h4>
@@ -29,11 +35,12 @@ async function renderRelatorios() {
         </div>
         <button class="btn btn-primary" style="width:100%;" id="btn-r-diario">${Icon.download}<span>Baixar PDF</span></button>
       </div>
+      `}
 
       <div class="report-card">
         <div class="r-icon">${Icon.reportChart}</div>
         <h4>Relatório semanal</h4>
-        <p>Resumo dos últimos 7 dias a partir da data escolhida.</p>
+        <p>${professora ? "Indicadores agregados dos últimos 7 dias das suas turmas." : "Resumo dos últimos 7 dias a partir da data escolhida."}</p>
         <div class="field">
           <label for="r-semanal-data">Início da semana</label>
           <input type="date" id="r-semanal-data" />
@@ -44,7 +51,7 @@ async function renderRelatorios() {
       <div class="report-card">
         <div class="r-icon">${Icon.folderHeart}</div>
         <h4>Relatório mensal</h4>
-        <p>Consolidado de atendimentos do mês selecionado.</p>
+        <p>${professora ? "Indicadores agregados das suas turmas no mês selecionado." : "Consolidado de atendimentos do mês selecionado."}</p>
         <div class="field-row">
           <div class="field">
             <label for="r-mensal-mes">Mês</label>
@@ -61,6 +68,7 @@ async function renderRelatorios() {
         <button class="btn btn-primary" style="width:100%;" id="btn-r-mensal">${Icon.download}<span>Baixar PDF</span></button>
       </div>
 
+      ${professora ? "" : `
       <div class="report-card">
         <div class="r-icon">${Icon.kids}</div>
         <h4>Prontuário do aluno</h4>
@@ -71,6 +79,7 @@ async function renderRelatorios() {
         </div>
         <button class="btn btn-primary" style="width:100%;" id="btn-r-aluno">${Icon.download}<span>Baixar PDF</span></button>
       </div>
+      `}
     </div>
   `;
 
@@ -91,10 +100,12 @@ async function renderRelatorios() {
     }
   }
 
-  document.getElementById("btn-r-diario").addEventListener("click", () => {
-    const data = document.getElementById("r-diario-data").value;
-    baixarComFeedback("btn-r-diario", () => Api.relatorios.diario(data), `relatorio_diario_${data}.pdf`);
-  });
+  if (!professora) {
+    document.getElementById("btn-r-diario").addEventListener("click", () => {
+      const data = document.getElementById("r-diario-data").value;
+      baixarComFeedback("btn-r-diario", () => Api.relatorios.diario(data), `relatorio_diario_${data}.pdf`);
+    });
+  }
 
   document.getElementById("btn-r-semanal").addEventListener("click", () => {
     const data = document.getElementById("r-semanal-data").value;
@@ -107,9 +118,11 @@ async function renderRelatorios() {
     baixarComFeedback("btn-r-mensal", () => Api.relatorios.mensal(mes, ano), `relatorio_mensal_${mes}_${ano}.pdf`);
   });
 
-  document.getElementById("btn-r-aluno").addEventListener("click", () => {
-    const id = document.getElementById("r-aluno-id").value;
-    if (!id) { showToast("Selecione um aluno primeiro.", "error"); return; }
-    baixarComFeedback("btn-r-aluno", () => Api.relatorios.aluno(id), `historico_aluno_${id}.pdf`);
-  });
+  if (!professora) {
+    document.getElementById("btn-r-aluno").addEventListener("click", () => {
+      const id = document.getElementById("r-aluno-id").value;
+      if (!id) { showToast("Selecione um aluno primeiro.", "error"); return; }
+      baixarComFeedback("btn-r-aluno", () => Api.relatorios.aluno(id), `historico_aluno_${id}.pdf`);
+    });
+  }
 }

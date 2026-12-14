@@ -5,13 +5,15 @@
 let _alunosCache = [];
 
 async function renderAlunos() {
-  const usuario = AuthStore.getUsuario();
   const podeGerenciar = AuthStore.temPerfil("ADMIN", "ENFERMAGEM");
   const podeExcluir = AuthStore.temPerfil("ADMIN");
+  const professora = AuthStore.temPerfil("PROFESSORA");
 
   const content = renderAppShell({
     titulo: "Alunos",
-    subtitulo: "Fichas e histórico de saúde de cada criança.",
+    subtitulo: professora
+      ? "Informações básicas e cuidados essenciais dos alunos das suas turmas."
+      : "Fichas e histórico de saúde de cada criança.",
     acoesHtml: podeGerenciar
       ? `<button class="btn btn-primary" id="btn-novo-aluno">${Icon.plus}<span>Novo aluno</span></button>`
       : ""
@@ -57,7 +59,9 @@ async function renderAlunos() {
         
         <div style="display:flex; flex-direction:column; gap:4px; margin-top:8px; width:100%; align-items:center;">
           ${a.alergias ? `<span class="pill pill-rose" style="font-size:11px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; max-width:100%;" title="Alergia: ${escapeHtml(a.alergias)}">⚠️ ${escapeHtml(a.alergias)}</span>` : ""}
-          ${a.condicoes_saude ? `<span class="pill pill-sun" style="font-size:11px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; max-width:100%;" title="Condição: ${escapeHtml(a.condicoes_saude)}">🩺 ${escapeHtml(a.condicoes_saude)}</span>` : ""}
+          ${professora
+            ? (a.cuidados_essenciais ? `<span class="pill pill-sun" style="font-size:11px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; max-width:100%;" title="Cuidados essenciais: ${escapeHtml(a.cuidados_essenciais)}">🩺 ${escapeHtml(a.cuidados_essenciais)}</span>` : "")
+            : (a.condicoes_saude ? `<span class="pill pill-sun" style="font-size:11px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; max-width:100%;" title="Condição: ${escapeHtml(a.condicoes_saude)}">🩺 ${escapeHtml(a.condicoes_saude)}</span>` : "")}
         </div>
       </div>
     `).join("")}</div>`;
@@ -75,6 +79,33 @@ async function renderAlunos() {
   });
 
   async function abrirDetalheAluno(id) {
+    if (professora) {
+      const aluno = _alunosCache.find(a => a.id === id);
+      if (!aluno) return;
+
+      abrirModal({
+        titulo: "Informações do aluno",
+        corpoHtml: `
+          <div style="display:flex;gap:16px;align-items:center;margin-bottom:18px;">
+            <div class="aluno-photo" style="width:64px;height:64px;font-size:19px;">${iniciais(aluno.nome)}</div>
+            <div>
+              <h3 style="margin-bottom:2px;">${escapeHtml(aluno.nome)}</h3>
+              <p class="small-muted">Nascimento: ${formatarData(aluno.data_nascimento)} (${calcularIdade(aluno.data_nascimento)})</p>
+              <p class="small-muted">Turma: ${aluno.turma ? escapeHtml(aluno.turma.nome) : "-"}</p>
+            </div>
+          </div>
+          ${aluno.alergias || aluno.cuidados_essenciais ? `
+            <div style="background:#fef2f2;border-left:4px solid #ef4444;padding:12px 14px;border-radius:8px;">
+              <strong style="color:#991b1b;display:block;margin-bottom:4px;font-size:13px;">Cuidados para a segurança do aluno</strong>
+              ${aluno.alergias ? `<p style="margin:2px 0;color:#7f1d1d;font-size:13px;"><strong>Alergias:</strong> ${escapeHtml(aluno.alergias)}</p>` : ""}
+              ${aluno.cuidados_essenciais ? `<p style="margin:2px 0;color:#7f1d1d;font-size:13px;"><strong>Cuidados essenciais:</strong> ${escapeHtml(aluno.cuidados_essenciais)}</p>` : ""}
+            </div>
+          ` : `<p class="small-muted">Nenhum cuidado essencial informado.</p>`}
+        `
+      });
+      return;
+    }
+
     abrirModal({
       titulo: "Ficha do aluno",
       wide: true,
@@ -210,8 +241,12 @@ async function renderAlunos() {
             <input type="text" id="a-alergias" value="${aluno?.alergias ? escapeHtml(aluno.alergias) : ""}" placeholder="Ex.: Dipirona, Amendoim, Abelha..." />
           </div>
           <div class="field">
-            <label for="a-condicoes">Condições de saúde / DVs (se houver)</label>
+            <label for="a-condicoes">Condições de saúde (informação clínica interna)</label>
             <input type="text" id="a-condicoes" value="${aluno?.condicoes_saude ? escapeHtml(aluno.condicoes_saude) : ""}" placeholder="Ex.: Asma, Diabetes Tipo 1, Intolerância a Lactose..." />
+          </div>
+          <div class="field">
+            <label for="a-cuidados">Cuidados essenciais para segurança (compartilhados com professoras)</label>
+            <textarea id="a-cuidados" placeholder="Somente orientações práticas necessárias à segurança do aluno">${aluno?.cuidados_essenciais ? escapeHtml(aluno.cuidados_essenciais) : ""}</textarea>
           </div>
           <div class="field">
             <label for="a-foto">Link da foto (opcional)</label>
@@ -262,6 +297,7 @@ async function renderAlunos() {
             data_nascimento: overlay.querySelector("#a-nasc").value,
             alergias: overlay.querySelector("#a-alergias").value.trim() || null,
             condicoes_saude: overlay.querySelector("#a-condicoes").value.trim() || null,
+            cuidados_essenciais: overlay.querySelector("#a-cuidados").value.trim() || null,
             foto_url: overlay.querySelector("#a-foto").value.trim() || null,
             observacoes: overlay.querySelector("#a-obs").value.trim() || null
           };

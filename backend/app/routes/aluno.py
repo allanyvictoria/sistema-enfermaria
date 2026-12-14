@@ -6,6 +6,8 @@ from app.dependencies.auth import (
     admin_ou_enfermagem,
     get_usuario_atual,
     get_escola_id_atual,
+    get_professora_id_atual,
+    alunos_atribuidos_a_professora,
     somente_admin,
     qualquer_usuario,
 )
@@ -33,6 +35,24 @@ def get_db():
         db.close()
 
 
+def resposta_aluno_para_professora(aluno: Aluno) -> dict:
+    return {
+        "id": aluno.id,
+        "nome": aluno.nome,
+        "data_nascimento": aluno.data_nascimento,
+        "foto_url": aluno.foto_url,
+        "observacoes": None,
+        "alergias": aluno.alergias,
+        "condicoes_saude": None,
+        "cuidados_essenciais": aluno.cuidados_essenciais,
+        "ativo": aluno.ativo,
+        "criado_em": aluno.criado_em,
+        "escola_id": aluno.escola_id,
+        "responsaveis": [],
+        "turma": aluno.turma,
+    }
+
+
 @router.get(
     "/",
     response_model=list[AlunoResponse],
@@ -41,13 +61,22 @@ def get_db():
 def listar_alunos(
     db: Session = Depends(get_db),
     escola_id: int = Depends(get_escola_id_atual),
+    professora_id: int | None = Depends(get_professora_id_atual),
 ):
-    return (
+    consulta = (
         db.query(Aluno)
         .options(joinedload(Aluno.matriculas).joinedload(Matricula.turma))
         .filter(Aluno.escola_id == escola_id)
-        .all()
     )
+    if professora_id is not None:
+        consulta = consulta.filter(
+            alunos_atribuidos_a_professora(professora_id, escola_id)
+        )
+        return [
+            resposta_aluno_para_professora(aluno)
+            for aluno in consulta.all()
+        ]
+    return consulta.all()
 
 
 @router.get("/{aluno_id}", response_model=AlunoResponse)
@@ -55,13 +84,18 @@ def buscar_aluno(
     aluno_id: int,
     db: Session = Depends(get_db),
     escola_id: int = Depends(get_escola_id_atual),
+    professora_id: int | None = Depends(get_professora_id_atual),
 ):
-    aluno = (
+    consulta = (
         db.query(Aluno)
         .options(joinedload(Aluno.matriculas).joinedload(Matricula.turma))
         .filter(Aluno.id == aluno_id, Aluno.escola_id == escola_id)
-        .first()
     )
+    if professora_id is not None:
+        consulta = consulta.filter(
+            alunos_atribuidos_a_professora(professora_id, escola_id)
+        )
+    aluno = consulta.first()
 
     if not aluno:
         raise HTTPException(
@@ -69,6 +103,8 @@ def buscar_aluno(
             detail="Aluno não encontrado"
         )
 
+    if professora_id is not None:
+        return resposta_aluno_para_professora(aluno)
     return aluno
 
 
@@ -93,7 +129,11 @@ def criar_aluno(
     return aluno
 
 
-@router.put("/{aluno_id}", response_model=AlunoResponse)
+@router.put(
+    "/{aluno_id}",
+    response_model=AlunoResponse,
+    dependencies=[Depends(admin_ou_enfermagem)],
+)
 def atualizar_aluno(
     aluno_id: int,
     dados: AlunoCreate, # ou um schema que aceite turma_id opcional
@@ -162,7 +202,7 @@ def desativar_aluno(
 @router.get(
     "/{aluno_id}/historico", 
     response_model=AlunoHistoricoResponse,
-    dependencies=[Depends(qualquer_usuario)]
+    dependencies=[Depends(admin_ou_enfermagem)]
 )
 def historico_aluno(
     aluno_id: int,

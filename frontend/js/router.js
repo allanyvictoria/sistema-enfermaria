@@ -44,6 +44,10 @@ async function handleRoute() {
         await renderAlunos();
         break;
       case "ocorrencias":
+        if (!AuthStore.temPerfil("ADMIN", "ENFERMAGEM")) {
+          location.hash = "#/dashboard";
+          return;
+        }
         await renderOcorrencias();
         break;
       case "cadastros": {

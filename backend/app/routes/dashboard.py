@@ -9,8 +9,12 @@ from app.models.ocorrencia import Ocorrencia
 from app.models.aluno import Aluno
 from app.models.matricula import Matricula
 from app.models.tipo_ocorrencia import TipoOcorrencia
-from app.dependencies.auth import qualquer_usuario, get_usuario_atual, get_escola_id_atual
-from app.models.usuario import Usuario
+from app.dependencies.auth import (
+    qualquer_usuario,
+    get_escola_id_atual,
+    get_professora_id_atual,
+    alunos_atribuidos_a_professora,
+)
 
 router = APIRouter(
     prefix="/dashboard",
@@ -31,6 +35,7 @@ def get_db():
 def resumo_dashboard(
     db: Session = Depends(get_db),
     escola_id: int = Depends(get_escola_id_atual),
+    professora_id: int | None = Depends(get_professora_id_atual),
 ):
     hoje = date.today()
     mes_atual = hoje.month
@@ -43,29 +48,39 @@ def resumo_dashboard(
     # então toda query abaixo faz join com Aluno e filtra por escola_id.
 
     # Total de atendimentos no mês
-    atendimentos_mes = (
+    atendimentos_query = (
         db.query(func.count(Ocorrencia.id))
         .join(Aluno, Ocorrencia.aluno_id == Aluno.id)
         .filter(
             Aluno.escola_id == escola_id,
             extract('month', Ocorrencia.data_hora) == mes_atual,
             extract('year', Ocorrencia.data_hora) == ano_atual
-        ).scalar() or 0
+        )
     )
+    if professora_id is not None:
+        atendimentos_query = atendimentos_query.filter(
+            alunos_atribuidos_a_professora(professora_id, escola_id)
+        )
+    atendimentos_mes = atendimentos_query.scalar() or 0
 
     # Total de crianças únicas atendidas no mês
-    criancas_atendidas = (
+    criancas_query = (
         db.query(func.count(func.distinct(Ocorrencia.aluno_id)))
         .join(Aluno, Ocorrencia.aluno_id == Aluno.id)
         .filter(
             Aluno.escola_id == escola_id,
             extract('month', Ocorrencia.data_hora) == mes_atual,
             extract('year', Ocorrencia.data_hora) == ano_atual
-        ).scalar() or 0
+        )
     )
+    if professora_id is not None:
+        criancas_query = criancas_query.filter(
+            alunos_atribuidos_a_professora(professora_id, escola_id)
+        )
+    criancas_atendidas = criancas_query.scalar() or 0
 
     # Total de turmas distintas envolvidas no mês.
-    turmas_envolvidas = (
+    turmas_query = (
         db.query(func.count(func.distinct(Matricula.turma_id)))
         .select_from(Ocorrencia)
         .join(Aluno, Ocorrencia.aluno_id == Aluno.id)
@@ -77,15 +92,20 @@ def resumo_dashboard(
             Aluno.escola_id == escola_id,
             extract('month', Ocorrencia.data_hora) == mes_atual,
             extract('year', Ocorrencia.data_hora) == ano_atual
-        ).scalar() or 0
+        )
     )
+    if professora_id is not None:
+        turmas_query = turmas_query.filter(
+            alunos_atribuidos_a_professora(professora_id, escola_id)
+        )
+    turmas_envolvidas = turmas_query.scalar() or 0
 
     # ----------------------------------------------------
     # 2. GRÁFICOS
     # ----------------------------------------------------
     
     #  A. Ocorrências por Dia no Mês
-    por_dia_query = (
+    por_dia_base = (
         db.query(
             func.date(Ocorrencia.data_hora).label("data"),
             func.count(Ocorrencia.id).label("quantidade")
@@ -98,32 +118,39 @@ def resumo_dashboard(
         )
         .group_by(func.date(Ocorrencia.data_hora))
         .order_by(func.date(Ocorrencia.data_hora))
-        .all()
     )
+    if professora_id is not None:
+        por_dia_base = por_dia_base.filter(
+            alunos_atribuidos_a_professora(professora_id, escola_id)
+        )
+    por_dia_query = por_dia_base.all()
     ocorrencias_por_dia = [{"data": str(item.data), "quantidade": item.quantidade} for item in por_dia_query]
 
     #  B. Ocorrências por Tipo (Queda, Dor, Ferimento, etc.)
-    por_tipo_query = (
-        db.query(
-            TipoOcorrencia.nome.label("tipo"),
-            func.count(Ocorrencia.id).label("quantidade")
+    if professora_id is None:
+        por_tipo_query = (
+            db.query(
+                TipoOcorrencia.nome.label("tipo"),
+                func.count(Ocorrencia.id).label("quantidade")
+            )
+            .join(Ocorrencia, Ocorrencia.tipo_ocorrencia_id == TipoOcorrencia.id)
+            .join(Aluno, Ocorrencia.aluno_id == Aluno.id)
+            .filter(
+                Aluno.escola_id == escola_id,
+                extract('month', Ocorrencia.data_hora) == mes_atual,
+                extract('year', Ocorrencia.data_hora) == ano_atual
+            )
+            .group_by(TipoOcorrencia.nome)
+            .order_by(func.count(Ocorrencia.id).desc())
+            .all()
         )
-        .join(Ocorrencia, Ocorrencia.tipo_ocorrencia_id == TipoOcorrencia.id)
-        .join(Aluno, Ocorrencia.aluno_id == Aluno.id)
-        .filter(
-            Aluno.escola_id == escola_id,
-            extract('month', Ocorrencia.data_hora) == mes_atual,
-            extract('year', Ocorrencia.data_hora) == ano_atual
-        )
-        .group_by(TipoOcorrencia.nome)
-        .order_by(func.count(Ocorrencia.id).desc())
-        .all()
-    )
+    else:
+        por_tipo_query = []
     ocorrencias_por_tipo = [{"tipo": item.tipo, "quantidade": item.quantidade} for item in por_tipo_query]
 
    #  C. Ocorrências por Sala / Turma (Turma do Aluno + Professora)
     # Buscamos as ocorrências do mês, já restritas à escola
-    ocorrencias_mes = (
+    ocorrencias_mes_query = (
         db.query(Ocorrencia)
         .join(Aluno, Ocorrencia.aluno_id == Aluno.id)
         .filter(
@@ -131,8 +158,12 @@ def resumo_dashboard(
             extract('month', Ocorrencia.data_hora) == mes_atual,
             extract('year', Ocorrencia.data_hora) == ano_atual
         )
-        .all()
     )
+    if professora_id is not None:
+        ocorrencias_mes_query = ocorrencias_mes_query.filter(
+            alunos_atribuidos_a_professora(professora_id, escola_id)
+        )
+    ocorrencias_mes = ocorrencias_mes_query.all()
 
     # Agrupamos em Python para usar a @property aluno.turma sem erros de SQL
     contagem_salas = {}
@@ -166,7 +197,7 @@ def resumo_dashboard(
         else_='Tarde'
     ).label("turno")
 
-    por_turno_query = (
+    por_turno_base = (
         db.query(
             turno_expr,
             func.count(Ocorrencia.id).label("quantidade")
@@ -178,8 +209,12 @@ def resumo_dashboard(
             extract('year', Ocorrencia.data_hora) == ano_atual
         )
         .group_by(turno_expr)
-        .all()
     )
+    if professora_id is not None:
+        por_turno_base = por_turno_base.filter(
+            alunos_atribuidos_a_professora(professora_id, escola_id)
+        )
+    por_turno_query = por_turno_base.all()
     ocorrencias_por_turno = [{"turno": item.turno, "quantidade": item.quantidade} for item in por_turno_query]
 
     # ----------------------------------------------------

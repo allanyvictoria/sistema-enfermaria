@@ -3,9 +3,9 @@
 // =========================================================
 
 const NAV_ITEMS = [
-  { rota: "dashboard", label: "Painel", icon: "heartPulse", perfis: ["ADMIN", "ENFERMAGEM", "PROFESSOR(A)"] },
-  { rota: "ocorrencias", label: "Atendimentos", icon: "clipboardCross", perfis: ["ADMIN", "ENFERMAGEM", "PROFESSOR(A)"] },
-  { rota: "alunos", label: "Alunos", icon: "kids", perfis: ["ADMIN", "ENFERMAGEM", "PROFESSOR(A)"] },
+  { rota: "dashboard", label: "Painel", icon: "heartPulse", perfis: ["ADMIN", "ENFERMAGEM", "PROFESSORA"] },
+  { rota: "ocorrencias", label: "Atendimentos", icon: "clipboardCross", perfis: ["ADMIN", "ENFERMAGEM"] },
+  { rota: "alunos", label: "Alunos", icon: "kids", perfis: ["ADMIN", "ENFERMAGEM", "PROFESSORA"] },
   {
     rota: "cadastros", label: "Cadastros", icon: "folderHeart", perfis: ["ADMIN", "ENFERMAGEM"],
     sub: [
@@ -16,7 +16,7 @@ const NAV_ITEMS = [
       { rota: "cadastros/tipos", label: "Tipos de ocorrência" }
     ]
   },
-  { rota: "relatorios", label: "Relatórios", icon: "reportChart", perfis: ["ADMIN", "ENFERMAGEM", "PROFESSOR(A)"] },
+  { rota: "relatorios", label: "Relatórios", icon: "reportChart", perfis: ["ADMIN", "ENFERMAGEM", "PROFESSORA"] },
   { rota: "usuarios", label: "Usuários", icon: "idBadge", perfis: ["ADMIN"] }
 ];
 

@@ -24,6 +24,7 @@ class AlunoCreate(BaseModel):
     observacoes: str | None = None
     alergias: str | None = None
     condicoes_saude: str | None = None
+    cuidados_essenciais: str | None = None
     # escola_id NÃO entra aqui — preenchido pelo backend a partir do
     # token de quem está logado (Etapa 4).
 
@@ -37,6 +38,7 @@ class AlunoResponse(BaseModel):
     observacoes: str | None = None
     alergias: str | None = None
     condicoes_saude: str | None = None
+    cuidados_essenciais: str | None = None
     ativo: bool
     criado_em: datetime
     escola_id: int  # 👈 ADICIONADO

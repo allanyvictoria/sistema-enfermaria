@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.database import SessionLocal
 from app.dependencies.auth import somente_admin, get_usuario_atual, get_escola_id_atual
 from app.models.usuario import Usuario
+from app.models.professora import Professora
 from app.auth.security import gerar_hash_senha
 from app.schemas.usuario import UsuarioCreate, UsuarioUpdate, UsuarioResponse
 
@@ -25,6 +26,40 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def validar_professora(
+    db: Session,
+    professora_id: int | None,
+    escola_id: int,
+    usuario_id: int | None = None,
+) -> int:
+    if professora_id is None:
+        raise HTTPException(
+            400,
+            "Selecione o cadastro de professora vinculado a este usuário.",
+        )
+
+    professora = db.query(Professora.id).filter(
+        Professora.id == professora_id,
+        Professora.escola_id == escola_id,
+        Professora.ativa.is_(True),
+    ).first()
+    if professora is None:
+        raise HTTPException(
+            400,
+            "A professora selecionada está inativa ou não pertence a esta escola.",
+        )
+
+    consulta = db.query(Usuario.id).filter(
+        Usuario.professora_id == professora_id,
+    )
+    if usuario_id is not None:
+        consulta = consulta.filter(Usuario.id != usuario_id)
+    if consulta.first() is not None:
+        raise HTTPException(400, "Este cadastro de professora já está vinculado a outro usuário.")
+
+    return professora_id
 
 
 @router.get("/", response_model=list[UsuarioResponse])
@@ -49,6 +84,14 @@ def criar_usuario(
     if dados.tipo_acesso not in TIPOS_VALIDOS:
         raise HTTPException(400, "Tipo de acesso inválido")
 
+    professora_id = None
+    if dados.tipo_acesso == "PROFESSORA":
+        professora_id = validar_professora(
+            db, dados.professora_id, escola_id
+        )
+    elif dados.professora_id is not None:
+        raise HTTPException(400, "Somente usuários PROFESSORA podem ser vinculados a uma professora.")
+
     # Login único por escola (duas escolas podem ter cada uma seu "admin").
     existente = db.query(Usuario).filter(
         Usuario.login == dados.login, Usuario.escola_id == escola_id
@@ -62,6 +105,7 @@ def criar_usuario(
         escola_id=escola_id,
         senha_hash=gerar_hash_senha(dados.senha),
         tipo_acesso=dados.tipo_acesso,
+        professora_id=professora_id,
         ativo=True,
     )
 
@@ -89,6 +133,17 @@ def atualizar_usuario(
     if dados.tipo_acesso not in TIPOS_VALIDOS:
         raise HTTPException(400, "Tipo de acesso inválido")
 
+    professora_id = None
+    if dados.tipo_acesso == "PROFESSORA":
+        professora_id = validar_professora(
+            db,
+            dados.professora_id if dados.professora_id is not None else usuario.professora_id,
+            escola_id,
+            usuario.id,
+        )
+    elif dados.professora_id is not None:
+        raise HTTPException(400, "Somente usuários PROFESSORA podem ser vinculados a uma professora.")
+
     # Trava de segurança: um admin não pode se autodesativar nem
     # tirar o próprio acesso de administrador (evita ficar trancado fora).
     if usuario.id == usuario_logado.id and not dados.ativo:
@@ -99,6 +154,7 @@ def atualizar_usuario(
 
     usuario.nome = dados.nome
     usuario.tipo_acesso = dados.tipo_acesso
+    usuario.professora_id = professora_id
     usuario.ativo = dados.ativo
 
     if dados.senha:

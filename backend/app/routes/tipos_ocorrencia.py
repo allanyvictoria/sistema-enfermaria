@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
-from app.dependencies.auth import get_escola_id_atual
+from app.dependencies.auth import admin_ou_enfermagem, get_escola_id_atual
 from app.models.tipo_ocorrencia import TipoOcorrencia
 from app.schemas.tipo_ocorrencia import (
     TipoOcorrenciaCreate,
@@ -12,7 +12,8 @@ from app.schemas.tipo_ocorrencia import (
 
 router = APIRouter(
     prefix="/tipos-ocorrencia",
-    tags=["Tipos de Ocorrência"]
+    tags=["Tipos de Ocorrência"],
+    dependencies=[Depends(admin_ou_enfermagem)],
 )
 
 

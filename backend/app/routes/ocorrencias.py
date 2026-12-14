@@ -15,7 +15,6 @@ from app.dependencies.auth import (
     get_usuario_atual,
     get_escola_id_atual,
     admin_ou_enfermagem,
-    qualquer_usuario,
 )
 
 
@@ -90,7 +89,7 @@ def criar_ocorrencia(
 @router.get(
     "/",
     response_model=list[OcorrenciaResponse],
-    dependencies=[Depends(qualquer_usuario)]
+    dependencies=[Depends(admin_ou_enfermagem)]
 )
 def listar_ocorrencias(
     aluno_id: int | None = None,
@@ -127,7 +126,7 @@ def listar_ocorrencias(
 @router.get(
     "/{ocorrencia_id}",
     response_model=OcorrenciaResponse,
-    dependencies=[Depends(qualquer_usuario)]
+    dependencies=[Depends(admin_ou_enfermagem)]
 )
 def buscar_ocorrencia(
     ocorrencia_id: int,

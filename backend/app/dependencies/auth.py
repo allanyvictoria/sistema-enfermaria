@@ -3,10 +3,16 @@ from collections.abc import Callable
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from app.auth.security import ALGORITHM, SECRET_KEY
 from app.database import SessionLocal
+from app.models.aluno import Aluno
+from app.models.matricula import Matricula
+from app.models.professora import Professora
+from app.models.sala import Sala
+from app.models.turma import Turma
 from app.models.usuario import Usuario
 
 security = HTTPBearer(auto_error=False)
@@ -82,6 +88,63 @@ def get_escola_id_atual(
     em vez de extrair isso na mão em cada endpoint.
     """
     return usuario.escola_id
+
+
+def get_professora_id_atual(
+    usuario: Usuario = Depends(get_usuario_atual),
+    db: Session = Depends(get_db),
+) -> int | None:
+    if usuario.tipo_acesso != "PROFESSORA":
+        return None
+
+    if usuario.professora_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Usuário professora ainda não está vinculado a um cadastro de professora.",
+        )
+
+    professora = db.query(Professora.id).filter(
+        Professora.id == usuario.professora_id,
+        Professora.escola_id == usuario.escola_id,
+        Professora.ativa.is_(True),
+    ).first()
+    if professora is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="O cadastro de professora vinculado está inativo ou não pertence à escola do usuário.",
+        )
+
+    return usuario.professora_id
+
+
+def alunos_atribuidos_a_professora(professora_id: int, escola_id: int):
+    return and_(
+        Aluno.escola_id == escola_id,
+        Aluno.ativo.is_(True),
+        Aluno.matriculas.any(
+            and_(
+                Matricula.data_fim.is_(None),
+                Matricula.turma.has(
+                    and_(
+                        Turma.ativa.is_(True),
+                        Turma.sala_id.in_(
+                            select(Sala.id).where(
+                                Sala.escola_id == escola_id,
+                                Sala.ativa.is_(True),
+                            )
+                        ),
+                        Turma.professoras.any(
+                            and_(
+                                Professora.id == professora_id,
+                                Professora.escola_id == escola_id,
+                                Professora.ativa.is_(True),
+                            )
+                        ),
+                    )
+                ),
+            )
+        ),
+    )
 
 
 def requer_perfil(*perfis: str) -> Callable[[Usuario], Usuario]:

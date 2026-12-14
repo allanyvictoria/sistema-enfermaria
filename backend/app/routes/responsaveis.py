@@ -14,7 +14,8 @@ from app.schemas.responsavel import (
 
 router = APIRouter(
     prefix="/responsaveis",
-    tags=["Responsáveis"]
+    tags=["Responsáveis"],
+    dependencies=[Depends(admin_ou_enfermagem)],
 )
 
 

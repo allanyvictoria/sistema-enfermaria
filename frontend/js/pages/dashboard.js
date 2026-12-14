@@ -11,6 +11,7 @@ function destruirCharts() {
 
 async function renderDashboard() {
   const usuario = AuthStore.getUsuario();
+  const professora = AuthStore.temPerfil("PROFESSORA");
   const content = renderAppShell({
     titulo: `Olá, ${usuario.nome.split(" ")[0]}`,
     subtitulo: "Aqui está o resumo dos atendimentos deste mês."
@@ -62,10 +63,12 @@ async function renderDashboard() {
         <h3>${Icon.reportChart} Atendimentos ao longo do mês</h3>
         <canvas id="chart-por-dia" height="90"></canvas>
       </div>
-      <div class="card">
-        <h3>${Icon.bandage} Por tipo de ocorrência</h3>
-        <canvas id="chart-por-tipo" height="90"></canvas>
-      </div>
+      ${professora ? "" : `
+        <div class="card">
+          <h3>${Icon.bandage} Por tipo de ocorrência</h3>
+          <canvas id="chart-por-tipo" height="90"></canvas>
+        </div>
+      `}
     </div>
 
     <div class="chart-row-2">
@@ -114,14 +117,16 @@ async function renderDashboard() {
 
     // Por tipo (doughnut)
     const porTipo = g.por_tipo || [];
-    _chartsAtivos.push(new Chart(document.getElementById("chart-por-tipo"), {
-      type: "doughnut",
-      data: {
-        labels: porTipo.map(t => t.tipo),
-        datasets: [{ data: porTipo.map(t => t.quantidade), backgroundColor: paletaMista, borderWidth: 3, borderColor: "#fff" }]
-      },
-      options: { plugins: { legend: { position: "bottom", labels: { boxWidth: 12, padding: 12 } } }, cutout: "62%" }
-    }));
+    if (!professora) {
+      _chartsAtivos.push(new Chart(document.getElementById("chart-por-tipo"), {
+        type: "doughnut",
+        data: {
+          labels: porTipo.map(t => t.tipo),
+          datasets: [{ data: porTipo.map(t => t.quantidade), backgroundColor: paletaMista, borderWidth: 3, borderColor: "#fff" }]
+        },
+        options: { plugins: { legend: { position: "bottom", labels: { boxWidth: 12, padding: 12 } } }, cutout: "62%" }
+      }));
+    }
 
     // Por sala (barra)
 const porSala = g.por_sala || [];
